@@ -1,8 +1,9 @@
-import { createGame3D } from './game3d.js?v=05c';
-import { createFallback } from './fallback.js?v=05c';
+import { createGame3D } from './game3d.js?v=05d';
+import { createFallback } from './fallback.js?v=05d';
 
 const $ = id => document.getElementById(id);
-const STORAGE_KEY = 'nexora.pixelverse.v2';
+const STORAGE_KEY = 'nexora.pixelverse.v3';
+const PREVIOUS_KEY = 'nexora.pixelverse.v2';
 const LEGACY_KEY = 'nexora.pixelverse.v1';
 const modes = { easy:'Kolay', normal:'Standart', hard:'Uzman' };
 const memoryModes = { easy:'Kolay', medium:'Orta', hard:'Uzman' };
@@ -14,8 +15,9 @@ const games = {
 };
 const freshSave = () => ({sound:true,volume:.48,quality:'auto',records:{},distances:{},history:[],results:0,achievements:[],levels:{}});
 let save = freshSave();
-let legacy = null;
-try { const d=JSON.parse(localStorage.getItem(STORAGE_KEY)); if(d&&typeof d==='object') save={...freshSave(),...d,records:d.records||{},distances:d.distances||{},history:Array.isArray(d.history)?d.history:[],achievements:Array.isArray(d.achievements)?d.achievements:[],levels:d.levels||{}}; } catch {}
+let legacy = null, previous05c = null;
+try { const d=JSON.parse(localStorage.getItem(PREVIOUS_KEY)); if(d&&typeof d==='object')previous05c=d; } catch {}
+try { const d=JSON.parse(localStorage.getItem(STORAGE_KEY)); if(d&&typeof d==='object') save={...freshSave(),...d,records:d.records||{},distances:d.distances||{},history:Array.isArray(d.history)?d.history:[],achievements:Array.isArray(d.achievements)?d.achievements:[],levels:d.levels||{}}; else if(previous05c){save.sound=previous05c.sound!==false;save.volume=Number.isFinite(Number(previous05c.volume))?Number(previous05c.volume):.48;save.quality=({balanced:'medium',performance:'low'})[previous05c.quality]||previous05c.quality||'auto';save.levels=previous05c.levels||{};} } catch {}
 try { const d=JSON.parse(localStorage.getItem(LEGACY_KEY)); if(d&&typeof d==='object') legacy=d; } catch {}
 
 let id='space', level='normal', game=null, state='idle', generation=0, audio=null, master=null, ambience=null;
@@ -23,7 +25,7 @@ let fps=0, frames=0, fpsElapsed=0, lastHud='', inputKeys=new Set();
 const play=$('play'), viewport=$('board3d');
 const keyMap={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',KeyX:'slide',ShiftLeft:'boost',ShiftRight:'boost',Enter:'select',Space:'action'};
 const touchLabels={left:'←',right:'→',up:'↑',down:'↓',fire:'ATEŞ',jump:'ZIPLA',slide:'KAY',drift:'DRIFT',boost:'NİTRO',select:'SEÇ'};
-let currentSettings={};
+let currentSettings={},fallbackMode=false;
 
 function persist(){
   try{localStorage.setItem(STORAGE_KEY,JSON.stringify(save));}
@@ -36,8 +38,8 @@ function safeName(key){
 }
 function updateScores(){
   const list=(items)=>{const ul=document.createElement('ul');for(const item of items){const li=document.createElement('li');if(Array.isArray(item)){const a=document.createElement('span'),b=document.createElement('span');a.textContent=item[0];b.textContent=item[1];li.append(a,b);}else li.textContent=item;ul.append(li);}return ul;};
-  const entries=Object.entries(save.records).filter(([k])=>games[k.split(':')[0]]).map(([key,score])=>{
-    const parts=key.split(':');const label=safeName(key)+(parts[1]? ' · '+(parts[0]==='memory'?memoryModes[parts[1]]:modes[parts[1]]||parts[1]):'');
+  const entries=Object.entries(save.records).filter(([k])=>games[k.split(':')[0]]&&k.endsWith(':05d')).map(([key,score])=>{
+    const parts=key.split(':');const label=safeName(key)+(parts[1]? ' · '+(parts[0]==='memory'?memoryModes[parts[1]]:modes[parts[1]]||parts[1]):'')+' · 05D';
     const distance=save.distances[key];return [label,Number(score).toLocaleString('tr-TR')+(distance?' · '+distance+' m':'')];
   });
   entries.sort((a,b)=>a[0].localeCompare(b[0],'tr'));
@@ -46,15 +48,19 @@ function updateScores(){
   const badges=[
     ['İlk sefer','PIXELVERSE’teki ilk tur',save.results>0],
     ['Dört yörünge','Dört oyunda da bir tur tamamla',['space','runner','memory','drift'].every(x=>played.includes(x))],
-    ['Sıfır kayıp','Space Survivor’da 3. dalgaya ulaş',Number(save.records['space:normal']||0)>=1200||Number(save.records['space:hard']||0)>=1200],
+    ['Sıfır kayıp','Space Survivor’da 3. dalgaya ulaş',Number(save.records['space:normal:05d']||0)>=1200||Number(save.records['space:hard:05d']||0)>=1200],
     ['Ritim yakala','Neon Runner’da 25 kristal topla',save.history.some(x=>x.id==='runner'&&x.crystals>=25)],
-    ['Desen ustası','Memory Matrix Uzman turunu tamamla',Boolean(save.records['memory:hard'])],
+    ['Desen ustası','Memory Matrix Uzman turunu tamamla',Boolean(save.records['memory:hard:05d'])],
     ['Gece pisti','Skyline Drift’te 3 turu bitir',save.history.some(x=>x.id==='drift'&&x.laps>=3)]
   ];
   const earned=badges.filter(x=>x[2]).map(x=>x[0]+' · '+x[1]);
   $('badges').replaceChildren(earned.length?list(earned):'Tur tamamladıkça yeni hedefler açılır.');
   $('history').replaceChildren(save.history.length?list(save.history.slice(0,8).map(r=>[safeName(r.id)+ (r.outcome?' · '+r.outcome:''),Number(r.score||0).toLocaleString('tr-TR')+' · '+new Date(r.date).toLocaleDateString('tr-TR')])):'Tamamlanan turlar burada görünür.');
   const old=[];
+  if(previous05c?.records){
+    for(const [key,value] of Object.entries(previous05c.records))if(games[key.split(':')[0]])old.push([safeName(key)+(key.includes(':')?' · 05C':''),Number(value).toLocaleString('tr-TR')]);
+    const archivedRuns=Array.isArray(previous05c.history)?previous05c.history.length:0;if(archivedRuns)old.push(['05C geçmiş turu',String(archivedRuns)]);
+  }
   if(legacy&&legacy.records){
     for(const [key,value] of Object.entries(legacy.records)){
       if(key==='defense'||key.startsWith('defense:'))continue;
@@ -131,7 +137,7 @@ function renderHud(metrics){
 function finishRun(score,outcome,details={}){
   if(state!=='running')return;
   state='ended';
-  const key=id+':'+level,old=Number(save.records[key]||0),n=Math.max(0,Math.floor(Number(score)||0));
+  const key=id+':'+level+':05d',old=Number(save.records[key]||0),n=Math.max(0,Math.floor(Number(score)||0));
   save.records[key]=Math.max(old,n);
   if(details.distance!==undefined)save.distances[key]=Math.max(Number(save.distances[key]||0),Math.floor(details.distance));
   save.results=(Number(save.results)||0)+1;
@@ -142,12 +148,14 @@ function finishRun(score,outcome,details={}){
 }
 function cleanEngine(){
   if(game){try{game.destroy?.();}catch(error){console.warn('PIXELVERSE kaynak temizliği:',error);}game=null;}
-  inputKeys.clear();viewport.replaceChildren();
+  inputKeys.clear();viewport.removeAttribute('data-model-assets');viewport.replaceChildren();
 }
 function gameSettings(){
   const mobile=matchMedia('(pointer:coarse)').matches||navigator.userAgentData?.mobile===true||navigator.maxTouchPoints>1;
   const requested=save.quality||'auto';
-  const quality=requested==='auto'?(mobile?'balanced':(Number(navigator.deviceMemory||8)>=8?'high':'balanced')):requested;
+  const memory=Number(navigator.deviceMemory||4),threads=Number(navigator.hardwareConcurrency||4);
+  const automatic=mobile?(memory<=2?'low':'medium'):(memory>=8&&threads>=8?'high':memory<=2||threads<=2?'low':'medium');
+  const quality=requested==='auto'?automatic:({balanced:'medium',performance:'low'})[requested]||requested;
   return {quality,mobile};
 }
 function createOptions(){
@@ -194,6 +202,7 @@ async function startEngine(useFallback=false){
     const settings=gameSettings();
     const factory=useFallback?createFallback:createGame3D;
     game=factory({id,level,quality:settings.quality,mobile:settings.mobile,container:viewport,keys:inputKeys,hud:renderHud,finish:finishRun,beep,setAudioMood,notify:text=>{$('instructions').textContent=text;}});
+    await game.ready;
     if(ticket!==generation){game?.destroy?.();return;}
     state='running';createOptions();showOverlay();$('fallbackStart').hidden=true;(viewport.querySelector('canvas')||viewport).focus({preventScroll:true});announce(games[id].name+' başladı.');
   }catch(error){
@@ -230,10 +239,10 @@ document.addEventListener('keyup',keyUp);
 window.addEventListener('blur',()=>{inputKeys.clear();for(const key of ['drift','boost','fire'])game?.release?.(key);});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='running')togglePause();});
 for(const button of document.querySelectorAll('[data-game]'))button.addEventListener('click',()=>switchGame(button.dataset.game));
-$('start').addEventListener('click',()=>startEngine(false));
-$('restart').addEventListener('click',()=>startEngine(false));
-$('fallbackStart').addEventListener('click',()=>startEngine(true));
-$('fallbackStart2').addEventListener('click',()=>startEngine(true));
+$('start').addEventListener('click',()=>startEngine(fallbackMode));
+$('restart').addEventListener('click',()=>startEngine(fallbackMode));
+$('fallbackStart').addEventListener('click',()=>{fallbackMode=true;startEngine(true);});
+$('fallbackStart2').addEventListener('click',()=>{fallbackMode=true;startEngine(true);});
 $('pause').addEventListener('click',togglePause);
 $('sound').addEventListener('click',()=>{save.sound=!save.sound;ensureAudio();paintSound();persist();if(save.sound)beep(660,.1);});
 $('volume').addEventListener('input',ev=>setVolume(ev.target.value));
@@ -252,3 +261,4 @@ function frame(now){
   requestAnimationFrame(frame);
 }
 paintSound();updateScores();switchGame(id);requestAnimationFrame(frame);
+
