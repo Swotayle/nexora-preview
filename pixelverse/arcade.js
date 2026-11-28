@@ -1,30 +1,38 @@
-import { createGame3D } from './game3d.js?v=05d';
-import { createFallback } from './fallback.js?v=05d';
+import { createGame3D } from './game3d.js?v=05e';
+import { createFallback } from './fallback.js?v=05e';
 
 const $ = id => document.getElementById(id);
-const STORAGE_KEY = 'nexora.pixelverse.v3';
-const PREVIOUS_KEY = 'nexora.pixelverse.v2';
+const STORAGE_KEY = 'nexora.pixelverse.v4';
+const PREVIOUS_05D_KEY = 'nexora.pixelverse.v3';
+const PREVIOUS_05C_KEY = 'nexora.pixelverse.v2';
 const LEGACY_KEY = 'nexora.pixelverse.v1';
-const modes = { easy:'Kolay', normal:'Standart', hard:'Uzman' };
-const memoryModes = { easy:'Kolay', medium:'Orta', hard:'Uzman' };
+const gameModes = {
+  space:{easy:'Kolay',normal:'Normal',hard:'Zor'},
+  runner:{normal:'Normal',hard:'Zor',extreme:'Extreme'},
+  memory:{easy:'Kolay',medium:'Orta',hard:'Uzman',timeattack:'Zamana karşı'},
+  drift:{easy:'Kolay',normal:'Normal',hard:'Zor'}
+};
+const modesFor = gameId => gameModes[gameId] || {};
+const modeName = (gameId,value) => modesFor(gameId)[value] || value;
 const games = {
-  space:{name:'Space Survivor',genre:'UZAY / AKSİYON',help:'WASD / oklarla manevra yap, boşlukla ateş et. Filoyu altı dalgada durdur.',controls:[['left','←'],['right','→'],['up','↑'],['down','↓'],['fire','ATEŞ']]},
-  runner:{name:'Neon Runner',genre:'3B / PARKUR',help:'Şerit değiştirmek için ← / →, zıplamak için ↑ / boşluk, kaymak için ↓ / X.',controls:[['left','←'],['right','→'],['jump','ZIPLA'],['slide','KAY']],},
-  memory:{name:'Memory Matrix',genre:'3B / HOLOGRAFİK BULMACA',help:'Holografik kartları çevir, simgeleri eşleştir. Oklar ve Enter ile klavyeden de oynanır.',controls:[['left','←'],['right','→'],['up','↑'],['down','↓'],['select','SEÇ']]},
-  drift:{name:'Skyline Drift',genre:'3B / ARCADE YARIŞI',help:'← / → ile yön ver, ↑ hızlan, ↓ frenle. Boşlukla drift yap, Shift ile nitro kullan.',controls:[['left','←'],['right','→'],['up','GAZ'],['down','FREN'],['drift','DRIFT'],['boost','NİTRO']]}
+  space:{name:'Space Survivor',genre:'UZAY / SAVAŞ',help:'WASD / oklarla manevra yap, boşlukla ateş et, Q ile kaçış manevrası yap. Dalga 2 ve 5’te boss bekliyor.',controls:[['left','←'],['right','→'],['up','↑'],['down','↓'],['fire','ATEŞ'],['dash','KAÇIŞ']]},
+  runner:{name:'Neon Runner',genre:'3B / EXTREME PARKUR',help:'← / → ile şerit değiştir, ↑ / boşlukla zıpla, ↓ / X ile kay. Extreme modda güvenli koridoru takip et.',controls:[['left','←'],['right','→'],['jump','ZIPLA'],['slide','KAY']]},
+  memory:{name:'Memory Matrix',genre:'3B / HOLOGRAFİK BULMACA',help:'Üç boyutlu hologramları eşleştir. Oklar ve Enter ile klavyeden, dokunarak da oynanır.',controls:[['left','←'],['right','→'],['up','↑'],['down','↓'],['select','SEÇ']]},
+  drift:{name:'Skyline Drift',genre:'3B / R34 GECE YARIŞI',help:'Bayside Blue R34 esintili aracınla virajlarda drift yap. ↑ gaz, ↓ fren, boşluk drift, Shift nitro.',controls:[['left','←'],['right','→'],['up','GAZ'],['down','FREN'],['drift','DRIFT'],['boost','NİTRO']]}
 };
 const freshSave = () => ({sound:true,volume:.48,quality:'auto',records:{},distances:{},history:[],results:0,achievements:[],levels:{}});
 let save = freshSave();
-let legacy = null, previous05c = null;
-try { const d=JSON.parse(localStorage.getItem(PREVIOUS_KEY)); if(d&&typeof d==='object')previous05c=d; } catch {}
-try { const d=JSON.parse(localStorage.getItem(STORAGE_KEY)); if(d&&typeof d==='object') save={...freshSave(),...d,records:d.records||{},distances:d.distances||{},history:Array.isArray(d.history)?d.history:[],achievements:Array.isArray(d.achievements)?d.achievements:[],levels:d.levels||{}}; else if(previous05c){save.sound=previous05c.sound!==false;save.volume=Number.isFinite(Number(previous05c.volume))?Number(previous05c.volume):.48;save.quality=({balanced:'medium',performance:'low'})[previous05c.quality]||previous05c.quality||'auto';save.levels=previous05c.levels||{};} } catch {}
+let legacy = null, previous05c = null, previous05d = null;
+try { const d=JSON.parse(localStorage.getItem(PREVIOUS_05D_KEY)); if(d&&typeof d==='object')previous05d=d; } catch {}
+try { const d=JSON.parse(localStorage.getItem(PREVIOUS_05C_KEY)); if(d&&typeof d==='object')previous05c=d; } catch {}
+try { const d=JSON.parse(localStorage.getItem(STORAGE_KEY)); if(d&&typeof d==='object') save={...freshSave(),...d,records:d.records||{},distances:d.distances||{},history:Array.isArray(d.history)?d.history:[],achievements:Array.isArray(d.achievements)?d.achievements:[],levels:d.levels||{}}; else { const prior=previous05d||previous05c; if(prior){save.sound=prior.sound!==false;save.volume=Number.isFinite(Number(prior.volume))?Number(prior.volume):.48;save.quality=({balanced:'medium',performance:'low'})[prior.quality]||prior.quality||'auto';save.levels=prior.levels||{};} } } catch {}
 try { const d=JSON.parse(localStorage.getItem(LEGACY_KEY)); if(d&&typeof d==='object') legacy=d; } catch {}
 
 let id='space', level='normal', game=null, state='idle', generation=0, audio=null, master=null, ambience=null;
 let fps=0, frames=0, fpsElapsed=0, lastHud='', inputKeys=new Set();
 const play=$('play'), viewport=$('board3d');
-const keyMap={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',KeyX:'slide',ShiftLeft:'boost',ShiftRight:'boost',Enter:'select',Space:'action'};
-const touchLabels={left:'←',right:'→',up:'↑',down:'↓',fire:'ATEŞ',jump:'ZIPLA',slide:'KAY',drift:'DRIFT',boost:'NİTRO',select:'SEÇ'};
+const keyMap={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',KeyX:'slide',KeyQ:'dash',ShiftLeft:'boost',ShiftRight:'boost',Enter:'select',Space:'action'};
+const touchLabels={left:'←',right:'→',up:'↑',down:'↓',fire:'ATEŞ',dash:'KAÇIŞ',jump:'ZIPLA',slide:'KAY',drift:'DRIFT',boost:'NİTRO',select:'SEÇ'};
 let currentSettings={},fallbackMode=false;
 
 function persist(){
@@ -38,8 +46,8 @@ function safeName(key){
 }
 function updateScores(){
   const list=(items)=>{const ul=document.createElement('ul');for(const item of items){const li=document.createElement('li');if(Array.isArray(item)){const a=document.createElement('span'),b=document.createElement('span');a.textContent=item[0];b.textContent=item[1];li.append(a,b);}else li.textContent=item;ul.append(li);}return ul;};
-  const entries=Object.entries(save.records).filter(([k])=>games[k.split(':')[0]]&&k.endsWith(':05d')).map(([key,score])=>{
-    const parts=key.split(':');const label=safeName(key)+(parts[1]? ' · '+(parts[0]==='memory'?memoryModes[parts[1]]:modes[parts[1]]||parts[1]):'')+' · 05D';
+  const entries=Object.entries(save.records).filter(([k])=>games[k.split(':')[0]]&&k.endsWith(':05e')).map(([key,score])=>{
+    const parts=key.split(':');const label=safeName(key)+(parts[1]? ' · '+modeName(parts[0],parts[1]):'')+' · 05E';
     const distance=save.distances[key];return [label,Number(score).toLocaleString('tr-TR')+(distance?' · '+distance+' m':'')];
   });
   entries.sort((a,b)=>a[0].localeCompare(b[0],'tr'));
@@ -48,15 +56,19 @@ function updateScores(){
   const badges=[
     ['İlk sefer','PIXELVERSE’teki ilk tur',save.results>0],
     ['Dört yörünge','Dört oyunda da bir tur tamamla',['space','runner','memory','drift'].every(x=>played.includes(x))],
-    ['Sıfır kayıp','Space Survivor’da 3. dalgaya ulaş',Number(save.records['space:normal:05d']||0)>=1200||Number(save.records['space:hard:05d']||0)>=1200],
+    ['Sıfır kayıp','Space Survivor’da 3. dalgaya ulaş',Number(save.records['space:normal:05e']||0)>=1200||Number(save.records['space:hard:05e']||0)>=1200],
     ['Ritim yakala','Neon Runner’da 25 kristal topla',save.history.some(x=>x.id==='runner'&&x.crystals>=25)],
-    ['Desen ustası','Memory Matrix Uzman turunu tamamla',Boolean(save.records['memory:hard:05d'])],
+    ['Desen ustası','Memory Matrix Uzman turunu tamamla',Boolean(save.records['memory:hard:05e'])],
     ['Gece pisti','Skyline Drift’te 3 turu bitir',save.history.some(x=>x.id==='drift'&&x.laps>=3)]
   ];
   const earned=badges.filter(x=>x[2]).map(x=>x[0]+' · '+x[1]);
   $('badges').replaceChildren(earned.length?list(earned):'Tur tamamladıkça yeni hedefler açılır.');
   $('history').replaceChildren(save.history.length?list(save.history.slice(0,8).map(r=>[safeName(r.id)+ (r.outcome?' · '+r.outcome:''),Number(r.score||0).toLocaleString('tr-TR')+' · '+new Date(r.date).toLocaleDateString('tr-TR')])):'Tamamlanan turlar burada görünür.');
   const old=[];
+  if(previous05d?.records){
+    for(const [key,value] of Object.entries(previous05d.records))if(games[key.split(':')[0]])old.push([safeName(key)+(key.includes(':')?' · 05D':''),Number(value).toLocaleString('tr-TR')]);
+    const archivedRuns=Array.isArray(previous05d.history)?previous05d.history.length:0;if(archivedRuns)old.push(['05D geçmiş turu',String(archivedRuns)]);
+  }
   if(previous05c?.records){
     for(const [key,value] of Object.entries(previous05c.records))if(games[key.split(':')[0]])old.push([safeName(key)+(key.includes(':')?' · 05C':''),Number(value).toLocaleString('tr-TR')]);
     const archivedRuns=Array.isArray(previous05c.history)?previous05c.history.length:0;if(archivedRuns)old.push(['05C geçmiş turu',String(archivedRuns)]);
@@ -70,7 +82,7 @@ function updateScores(){
   }
   const oldRuns=Array.isArray(legacy?.history)?legacy.history.filter(x=>x.id!=='defense').length:0;
   if(oldRuns)old.push(['05B geçmiş turu',String(oldRuns)]);
-  $('legacy').replaceChildren(old.length?list(old):'Bu tarayıcıda görüntülenecek 05B kaydı yok.');
+  $('legacy').replaceChildren(old.length?list(old):'Bu tarayıcıda görüntülenecek 05B–05D kaydı yok.');
 }
 function ensureAudio(){
   if(!save.sound)return;
@@ -137,7 +149,7 @@ function renderHud(metrics){
 function finishRun(score,outcome,details={}){
   if(state!=='running')return;
   state='ended';
-  const key=id+':'+level+':05d',old=Number(save.records[key]||0),n=Math.max(0,Math.floor(Number(score)||0));
+  const key=id+':'+level+':05e',old=Number(save.records[key]||0),n=Math.max(0,Math.floor(Number(score)||0));
   save.records[key]=Math.max(old,n);
   if(details.distance!==undefined)save.distances[key]=Math.max(Number(save.distances[key]||0),Math.floor(details.distance));
   save.results=(Number(save.results)||0)+1;
@@ -162,7 +174,7 @@ function createOptions(){
   const box=$('options');box.replaceChildren();
   const label=document.createElement('label');label.textContent=id==='memory'?'Bulmaca düzeyi ':'Oyun zorluğu ';
   const select=document.createElement('select');
-  const available=id==='memory'?memoryModes:modes;
+  const available=modesFor(id);
   for(const [value,name] of Object.entries(available))select.add(new Option(name,value));
   select.value=level;select.onchange=()=>{level=select.value;currentSettings[id]=level;save.levels={...(save.levels||{}),[id]:level};persist();switchGame(id);};
   box.append(label,select);
@@ -180,14 +192,14 @@ function buildTouchControls(){
   }
 }
 function switchGame(next){
-  generation++;cleanEngine();if(id)currentSettings[id]=level;id=next;level=currentSettings[id]||save.levels?.[id]||(id==='memory'?'medium':'normal');state='idle';fps=0;lastHud='';
+  generation++;cleanEngine();if(id)currentSettings[id]=level;id=next;const savedLevel=currentSettings[id]||save.levels?.[id];level=modesFor(id)[savedLevel]?savedLevel:(id==='memory'?'medium':'normal');state='idle';fps=0;lastHud='';
   const meta=games[id];
   document.querySelectorAll('[data-game]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.game===id)));
   play.dataset.activeGame=id;
   $('genre').textContent=meta.genre;$('gameTitle').textContent=meta.name;$('instructions').textContent=meta.help;
   $('compat').hidden=true;$('fallbackStart').hidden=true;$('fps').textContent='—';
   $('volume').value=Math.round(save.volume*100);$('quality').value=save.quality||'auto';
-  createOptions();buildTouchControls();renderHud({Durum:'Göreve hazır',Zorluk:id==='memory'?memoryModes[level]:modes[level]});
+  createOptions();buildTouchControls();renderHud({Durum:'Göreve hazır',Zorluk:modeName(id,level)});
   showOverlay('Göreve hazır','Başlat düğmesiyle oyuna gir.');
   announce(meta.name+' seçildi.');
 }
