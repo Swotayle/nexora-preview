@@ -4,7 +4,9 @@ const TAU=Math.PI*2;
 export function createFallback(ctx){
   const {container,id,level,keys,hud,finish,beep}=ctx;
   const canvas=document.createElement('canvas'),c=canvas.getContext('2d');
-  canvas.setAttribute('aria-label','WebGL kullanılamadığı için açılan 2B yedek oyun sahnesi');canvas.tabIndex=0;container.replaceChildren(canvas);
+  const rendererLabel=id==='drift'?'2.5d':'2d';container.dataset.renderer=rendererLabel;container.dataset.graphicsProfile=ctx.quality||'low';
+  if(id==='drift'){container.dataset.driftVehicle='fictional-bayside-blue-2.5d';container.dataset.r34ModelStatus='no-redistributable-r34-asset-verified';}
+  canvas.setAttribute('aria-label','Grafik desteği sınırlı cihaz için '+rendererLabel+' yedek oyun sahnesi');canvas.tabIndex=0;container.replaceChildren(canvas);
   let w=800,h=450,dpr=1,time=0,score=0,ended=false,hudClock=0;
   const scalePoint=(ev)=>{const r=canvas.getBoundingClientRect();return {x:(ev.clientX-r.left)/r.width*w,y:(ev.clientY-r.top)/r.height*h};};
   function resize(){const r=container.getBoundingClientRect();w=Math.max(320,r.width);h=Math.max(300,r.height);dpr=Math.min(2,window.devicePixelRatio||1);canvas.width=Math.floor(w*dpr);canvas.height=Math.floor(h*dpr);c.setTransform(dpr,0,0,dpr,0,0);}

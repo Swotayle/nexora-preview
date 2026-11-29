@@ -1,5 +1,5 @@
-import { createGame3D } from './game3d.js?v=05e-polish2';
-import { createFallback } from './fallback.js?v=05e';
+import { createGame3D } from './game3d.js?v=05f2';
+import { createFallback } from './fallback.js?v=05f2';
 
 const $ = id => document.getElementById(id);
 const STORAGE_KEY = 'nexora.pixelverse.v4';
@@ -18,7 +18,7 @@ const games = {
   space:{name:'Space Survivor',genre:'UZAY / SAVAŞ',help:'WASD / oklarla manevra yap, boşlukla ateş et, Q ile kaçış manevrası yap. Dalga 2 ve 5’te boss bekliyor.',controls:[['left','←'],['right','→'],['up','↑'],['down','↓'],['fire','ATEŞ'],['dash','KAÇIŞ']]},
   runner:{name:'Neon Runner',genre:'3B / EXTREME PARKUR',help:'← / → ile şerit değiştir, ↑ / boşlukla zıpla, ↓ / X ile kay. Extreme modda güvenli koridoru takip et.',controls:[['left','←'],['right','→'],['jump','ZIPLA'],['slide','KAY']]},
   memory:{name:'Memory Matrix',genre:'3B / HOLOGRAFİK BULMACA',help:'Üç boyutlu hologramları eşleştir. Oklar ve Enter ile klavyeden, dokunarak da oynanır.',controls:[['left','←'],['right','→'],['up','↑'],['down','↓'],['select','SEÇ']]},
-  drift:{name:'Skyline Drift',genre:'3B / R34 GECE YARIŞI',help:'Bayside Blue R34 esintili aracınla virajlarda drift yap. ↑ gaz, ↓ fren, boşluk drift, Shift nitro.',controls:[['left','←'],['right','→'],['up','GAZ'],['down','FREN'],['drift','DRIFT'],['boost','NİTRO']]}
+  drift:{name:'Skyline Drift',genre:'3B / GECE YARIŞI',help:'Bayside mavisi kurgusal konsept otomobille virajlarda drift yap. Lisansı doğrulanmış Nissan R34 modeli bulunmadığı için araç gerçek GT-R olarak sunulmaz. ↑ gaz, ↓ fren, boşluk drift, Shift nitro.',controls:[['left','←'],['right','→'],['up','GAZ'],['down','FREN'],['drift','DRIFT'],['boost','NİTRO']]}
 };
 const freshSave = () => ({sound:true,volume:.48,quality:'auto',records:{},distances:{},history:[],results:0,achievements:[],levels:{}});
 let save = freshSave();
@@ -33,7 +33,7 @@ let fps=0, frames=0, fpsElapsed=0, lastHud='', inputKeys=new Set();
 const play=$('play'), viewport=$('board3d');
 const keyMap={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',KeyX:'slide',KeyQ:'dash',ShiftLeft:'boost',ShiftRight:'boost',Enter:'select',Space:'action'};
 const touchLabels={left:'←',right:'→',up:'↑',down:'↓',fire:'ATEŞ',dash:'KAÇIŞ',jump:'ZIPLA',slide:'KAY',drift:'DRIFT',boost:'NİTRO',select:'SEÇ'};
-let currentSettings={},fallbackMode=false;
+let currentSettings={},fallbackMode=false,graphicsDevice=null;
 
 function persist(){
   try{localStorage.setItem(STORAGE_KEY,JSON.stringify(save));}
@@ -160,15 +160,18 @@ function finishRun(score,outcome,details={}){
 }
 function cleanEngine(){
   if(game){try{game.destroy?.();}catch(error){console.warn('PIXELVERSE kaynak temizliği:',error);}game=null;}
-  inputKeys.clear();viewport.removeAttribute('data-model-assets');viewport.replaceChildren();
+  inputKeys.clear();for(const key of ['model-assets','graphics-profile','renderer','drift-vehicle','r34-model-status'])viewport.removeAttribute('data-'+key);viewport.replaceChildren();
 }
 function gameSettings(){
   const mobile=matchMedia('(pointer:coarse)').matches||navigator.userAgentData?.mobile===true||navigator.maxTouchPoints>1;
   const requested=save.quality||'auto';
   const memory=Number(navigator.deviceMemory||4),threads=Number(navigator.hardwareConcurrency||4);
-  const automatic=mobile?(memory<=2?'low':'medium'):(memory>=8&&threads>=8?'high':memory<=2||threads<=2?'low':'medium');
+  const constrainedRenderer=graphicsDevice?.software===true;
+  // Start the drift race with its light profile even on fast devices. The
+  // renderer promotes quality only after it observes spare frame-time budget.
+  const automatic=id==='drift'?'low':id==='space'?(constrainedRenderer||mobile||memory<=4||threads<=4?'low':memory>=8&&threads>=8?'high':'medium'):(mobile?(memory<=2?'low':'medium'):(memory>=8&&threads>=8?'high':memory<=2||threads<=2?'low':'medium'));
   const quality=requested==='auto'?automatic:({balanced:'medium',performance:'low'})[requested]||requested;
-  return {quality,mobile};
+  return {quality,mobile,autoQuality:requested==='auto'};
 }
 function createOptions(){
   const box=$('options');box.replaceChildren();
@@ -203,17 +206,31 @@ function switchGame(next){
   showOverlay('Göreve hazır','Başlat düğmesiyle oyuna gir.');
   announce(meta.name+' seçildi.');
 }
+let webgl2Support=null;
 function isWebGL2Available(){
-  try{const c=document.createElement('canvas'),gl=c.getContext('webgl2',{powerPreference:'high-performance'});if(!gl)return false;gl.getExtension('WEBGL_lose_context')?.loseContext();return true;}catch{return false;}
+  if(webgl2Support!==null)return webgl2Support;
+  try{
+    const c=document.createElement('canvas'),gl=c.getContext('webgl2',{powerPreference:'high-performance',antialias:false,depth:false,stencil:false});webgl2Support=Boolean(gl);
+    if(gl){const ext=gl.getExtension('WEBGL_debug_renderer_info'),renderer=ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):'';graphicsDevice={renderer:String(renderer||''),software:/swiftshader|llvmpipe|software rasterizer|microsoft basic render/i.test(renderer||''),maxTextureSize:gl.getParameter(gl.MAX_TEXTURE_SIZE)};gl.getExtension('WEBGL_lose_context')?.loseContext();}
+    else graphicsDevice={renderer:'',software:true,maxTextureSize:0};
+    return webgl2Support;
+  }catch{webgl2Support=false;graphicsDevice={renderer:'',software:true,maxTextureSize:0};return false;}
 }
 async function startEngine(useFallback=false){
   const ticket=++generation;cleanEngine();state='loading';$('compat').hidden=true;showOverlay('Sahne hazırlanıyor','Grafik motoru başlatılıyor…');createOptions();
+  if(window.__PV_DIAGNOSTICS__&&!window.__pvGamePerf)window.__pvGamePerf={tickSamples:new Float32Array(12000),drawSamples:new Float32Array(12000),tickCursor:0,tickCount:0,drawCursor:0,drawCount:0,simulatedSeconds:0};
   ensureAudio();
   try{
-    if(!useFallback&&!isWebGL2Available())throw new Error('WebGL2 unavailable');
+    const webglAvailable=useFallback?false:isWebGL2Available();
     const settings=gameSettings();
-    const factory=useFallback?createFallback:createGame3D;
-    game=factory({id,level,quality:settings.quality,mobile:settings.mobile,container:viewport,keys:inputKeys,hud:renderHud,finish:finishRun,beep,setAudioMood,notify:text=>{$('instructions').textContent=text;}});
+    const softwareFallback=!useFallback&&webglAvailable&&graphicsDevice?.software===true&&settings.quality==='low'&&['space','drift'].includes(id);
+    const automaticFallback=!useFallback&&!webglAvailable;
+    const renderFallback=useFallback||softwareFallback||automaticFallback;
+    if(renderFallback){
+      $('instructions').textContent=softwareFallback?'Yazılımsal grafik çizimi algılandı; akıcı oyun için hafif görünüm kullanılıyor.':automaticFallback?'WebGL 2 kullanılamıyor; uyumlu yedek oyun görünümü açıldı.':'Hafif yedek oyun görünümü seçildi.';
+    }
+    const factory=renderFallback?createFallback:createGame3D;
+    game=factory({id,level,quality:settings.quality,mobile:settings.mobile,autoQuality:settings.autoQuality,container:viewport,keys:inputKeys,hud:renderHud,finish:finishRun,beep,setAudioMood,notify:text=>{$('instructions').textContent=text;}});
     await game.ready;
     if(ticket!==generation){game?.destroy?.();return;}
     state='running';createOptions();showOverlay();$('fallbackStart').hidden=true;(viewport.querySelector('canvas')||viewport).focus({preventScroll:true});announce(games[id].name+' başladı.');
@@ -263,14 +280,19 @@ $('fullscreen').addEventListener('click',async()=>{try{if(document.fullscreenEle
 document.addEventListener('fullscreenchange',()=>{$('fullscreen').textContent=document.fullscreenElement?'Tam ekrandan çık':'Tam ekran';});
 let last=performance.now(),simulationDebt=0;
 function frame(now){
-  const frameSeconds=Math.max(0,(now-last)/1000);last=now;fpsElapsed+=frameSeconds;frames++;
-  if(fpsElapsed>=.55){fps=Math.round(frames/fpsElapsed);frames=0;fpsElapsed=0;$('fps').textContent=String(fps);}
+  const frameSeconds=Math.max(0,(now-last)/1000);last=now;
+  const measureGame=id==='space'||id==='drift';
+  const measuring=state==='running'||(!measureGame&&game);
+  if(measuring){fpsElapsed+=frameSeconds;frames++;if(fpsElapsed>=.55){fps=Math.round(frames/fpsElapsed);frames=0;fpsElapsed=0;$('fps').textContent=String(fps);}}
+  else if(measureGame){fps=0;frames=0;fpsElapsed=0;$('fps').textContent='—';}
   simulationDebt+=Math.min(frameSeconds,1);
   let steps=0;
-  while(state==='running'&&simulationDebt>0&&steps<25){const dt=Math.min(.04,simulationDebt);game?.tick(dt);simulationDebt-=dt;steps++;}
+  while(state==='running'&&simulationDebt>0&&steps<25){const dt=Math.min(.04,simulationDebt),perf=window.__PV_DIAGNOSTICS__?window.__pvGamePerf:null,started=perf?performance.now():0;game?.tick(dt);if(perf){perf.simulatedSeconds+=dt;perf.tickSamples[perf.tickCursor]=performance.now()-started;perf.tickCursor=(perf.tickCursor+1)%perf.tickSamples.length;perf.tickCount=Math.min(perf.tickSamples.length,perf.tickCount+1);}simulationDebt-=dt;steps++;}
   if(state!=='running')simulationDebt=0;
-  game?.draw?.();
+  const drawWhenPaused=!measureGame&&game;
+  if((state==='running'||drawWhenPaused)&&window.__PV_DIAGNOSTICS__&&game){const perf=window.__pvGamePerf,started=performance.now();game.draw?.();perf.drawSamples[perf.drawCursor]=performance.now()-started;perf.drawCursor=(perf.drawCursor+1)%perf.drawSamples.length;perf.drawCount=Math.min(perf.drawSamples.length,perf.drawCount+1);}else if(state==='running'||drawWhenPaused)game?.draw?.();
   requestAnimationFrame(frame);
 }
 paintSound();updateScores();switchGame(id);requestAnimationFrame(frame);
+
 
