@@ -1,4 +1,4 @@
-import { createGame3D } from './game3d.js?v=05e-polish1';
+import { createGame3D } from './game3d.js?v=05e-polish2';
 import { createFallback } from './fallback.js?v=05e';
 
 const $ = id => document.getElementById(id);

@@ -475,22 +475,24 @@ function createRunner(ctx){
   const asphaltTexture=asphalt(world,0x26314c);asphaltTexture.repeat.set(1,9);asphaltTexture.userData.normalMap.repeat.set(1,9);asphaltTexture.userData.roughnessMap.repeat.set(1,9);
   const road=mesh(world,makeGeometry(world,'PlaneGeometry',12,170),makeMaterial(world,'MeshPhysicalMaterial',{color:0xffffff,map:asphaltTexture,normalMap:asphaltTexture.userData.normalMap,normalScale:new THREE.Vector2(.18,.18),roughnessMap:asphaltTexture.userData.roughnessMap,metalness:.2,roughness:.68,clearcoat:.22,clearcoatRoughness:.3}),scene);road.rotation.x=-Math.PI/2;road.position.set(0,-.15,-67);
   const trackMat=makeMaterial(world,'MeshStandardMaterial',{color:0x8293e8,emissive:0x624bca,emissiveIntensity:.7,metalness:.5,roughness:.35});
-  const laneMarkers=[],laneMarkerBatch=instanceBatch(world,makeGeometry(world,'BoxGeometry',.035,.012,2.8),trackMat,48);
-  for(const x of [-1.75,1.75])for(let i=0;i<24;i++){const entry={x,z:-i*7,index:laneMarkers.length};laneMarkers.push(entry);setInstance(laneMarkerBatch,entry.index,x,-.06,entry.z);}
+  const laneMotion=new THREE.Group();scene.add(laneMotion);
+  const laneMarkerBatch=instanceBatch(world,makeGeometry(world,'BoxGeometry',.035,.012,2.8),trackMat,48);laneMotion.add(laneMarkerBatch);
+  let laneMarkerIndex=0;for(const x of [-1.75,1.75])for(let i=0;i<24;i++)setInstance(laneMarkerBatch,laneMarkerIndex++,x,-.06,-i*7);
   const railMat=makeMaterial(world,'MeshStandardMaterial',{color:0x6de7e4,emissive:0x1dd0ca,emissiveIntensity:1.55,metalness:.3,roughness:.35});
   for(const side of [-1,1]){
     const rail=mesh(world,makeGeometry(world,'BoxGeometry',.18,.46,170),makeMaterial(world,'MeshStandardMaterial',{color:0x292c57,metalness:.7,roughness:.26}),scene);rail.position.set(side*5.85,.15,-65);
     const neon=mesh(world,makeGeometry(world,'BoxGeometry',.055,.065,170),railMat,scene);neon.position.set(side*5.75,.39,-65);
   }
+  const buildingMotion=new THREE.Group();scene.add(buildingMotion);
   const buildingMat=facadeMaterial(world,0xffffff,3);buildingMat.color.setHex(0xffffff);
   const buildingBodyBatch=instanceBatch(world,makeGeometry(world,'BoxGeometry',1,1,1),buildingMat,22);
   const buildingTrimBatch=instanceBatch(world,makeGeometry(world,'BoxGeometry',1,.13,1),railMat,22);
   const buildingSpineBatch=instanceBatch(world,makeGeometry(world,'BoxGeometry',.045,1,.06),railMat,22);
-  const buildingTints=[0x67d9e6,0xef73c4,0x9a8cff,0x74c9ab],buildings=[];
+  buildingMotion.add(buildingBodyBatch,buildingTrimBatch,buildingSpineBatch);
+  const buildingTints=[0x67d9e6,0xef73c4,0x9a8cff,0x74c9ab];let buildingIndex=0;
   for(const side of [-1,1])for(let i=0;i<11;i++){
-    const w=rand(2.8,5.2),h=rand(9,30),depth=rand(4.5,9),index=buildings.length,x=side*(8.1+w/2),z=-i*15-6;
-    const b={side,depth,w,h,index,z,tint:buildingTints[index%buildingTints.length]};buildings.push(b);
-    buildingBodyBatch.setColorAt(index,new THREE.Color(b.tint));
+    const w=rand(2.8,5.2),h=rand(9,30),depth=rand(4.5,9),index=buildingIndex++,x=side*(8.1+w/2),z=-i*15-6;
+    buildingBodyBatch.setColorAt(index,new THREE.Color(buildingTints[index%buildingTints.length]));
     setInstance(buildingBodyBatch,index,x,h/2-1,z,0,w,h,depth);
     setInstance(buildingTrimBatch,index,x,h-1,z,0,w+.12,1,depth+.12);
     setInstance(buildingSpineBatch,index,x+side*.28*w,h*.48,z+(side<0?depth/2+.06:-depth/2-.06),0,1,h*.72,1);
@@ -498,16 +500,17 @@ function createRunner(ctx){
   for(const batch of [buildingBodyBatch,buildingTrimBatch,buildingSpineBatch])batch.instanceMatrix.needsUpdate=true;
   if(buildingBodyBatch.instanceColor)buildingBodyBatch.instanceColor.needsUpdate=true;
   const lampMat=makeMaterial(world,'MeshStandardMaterial',{color:0xafd8fa,emissive:0x8e78ff,emissiveIntensity:1.7,metalness:.5});
-  const lamps=[],lampLights=[];
+  const lampMotion=new THREE.Group();scene.add(lampMotion);const lampLights=[];
   const lampPostBatch=instanceBatch(world,makeGeometry(world,'CylinderGeometry',.045,.075,5,9),railMat,24);
   const lampArmBatch=instanceBatch(world,makeGeometry(world,'BoxGeometry',1.25,.07,.08),railMat,24);
   const lampBulbBatch=instanceBatch(world,makeGeometry(world,'SphereGeometry',.2,10,8),lampMat,24);
+  lampMotion.add(lampPostBatch,lampArmBatch,lampBulbBatch);
   for(let i=0;i<12;i++)for(const side of [-1,1]){
-    const entry={side,z:-i*15-2,index:lamps.length};lamps.push(entry);
-    setInstance(lampPostBatch,entry.index,side*5.6,2.5,entry.z);
-    setInstance(lampArmBatch,entry.index,side*5.6-side*.52,4.9,entry.z);
-    setInstance(lampBulbBatch,entry.index,side*5.6-side*1.05,4.78,entry.z);
-    if(i%3===0)lampLights.push({entry,light:pointLight(world,0x9c8cff,3,13,[side*4.55,4.7,entry.z])});
+    const index=i*2+(side>0?1:0),z=-i*15-2;
+    setInstance(lampPostBatch,index,side*5.6,2.5,z);
+    setInstance(lampArmBatch,index,side*5.6-side*.52,4.9,z);
+    setInstance(lampBulbBatch,index,side*5.6-side*1.05,4.78,z);
+    if(i%3===0)lampLights.push(pointLight(world,0x9c8cff,3,13,[side*4.55,4.7,z],lampMotion));
   }
   for(const batch of [lampPostBatch,lampArmBatch,lampBulbBatch])batch.instanceMatrix.needsUpdate=true;
   const hum=new THREE.Group();scene.add(hum);hum.position.set(0,0,1.5);hum.scale.set(1.32,1.32,1.32);
@@ -628,11 +631,9 @@ function createRunner(ctx){
       if(height>0||vertical>0){height=Math.max(0,height+vertical*dt);vertical-=24*dt;if(height===0)vertical=0;}
       const jumping=height>.12||vertical>0;if(runnerMixer&&jumping!==runnerWasJumping){const next=jumping?runnerJumpAction:runnerRunAction;if(next&&next!==runnerCurrentAction){next.reset();next.play();runnerCurrentAction?.crossFadeTo(next,.14,false);runnerCurrentAction=next;}runnerWasJumping=jumping;}runnerMixer?.update(dt);
       legs[0].rotation.x=Math.sin(time*13)*.78;legs[1].rotation.x=-Math.sin(time*13)*.78;arms[0].rotation.x=-Math.sin(time*13)*.58;arms[1].rotation.x=Math.sin(time*13)*.58;torso.rotation.x=.04+Math.sin(time*13)*.018;
-      for(const m of laneMarkers){m.z+=speed*dt;if(m.z>12)m.z-=168;setInstance(laneMarkerBatch,m.index,m.x,-.06,m.z);}laneMarkerBatch.instanceMatrix.needsUpdate=true;
-      for(const b of buildings){b.z+=speed*dt;if(b.z>14)b.z-=165;const x=b.side*(8.1+b.w/2)+Math.sin((time+(-b.z))*.001)*2.5;setInstance(buildingBodyBatch,b.index,x,b.h/2-1,b.z,0,b.w,b.h,b.depth);setInstance(buildingTrimBatch,b.index,x,b.h-1,b.z,0,b.w+.12,1,b.depth+.12);setInstance(buildingSpineBatch,b.index,x+b.side*.28*b.w,b.h*.48,b.z+(b.side<0?b.depth/2+.06:-b.depth/2-.06),0,1,b.h*.72,1);}
-      for(const batch of [buildingBodyBatch,buildingTrimBatch,buildingSpineBatch])batch.instanceMatrix.needsUpdate=true;
-      for(const l of lamps){l.z+=speed*dt;if(l.z>12)l.z-=180;const x=l.side*5.6;setInstance(lampPostBatch,l.index,x,2.5,l.z);setInstance(lampArmBatch,l.index,x-l.side*.52,4.9,l.z);setInstance(lampBulbBatch,l.index,x-l.side*1.05,4.78,l.z);}for(const batch of [lampPostBatch,lampArmBatch,lampBulbBatch])batch.instanceMatrix.needsUpdate=true;
-      for(const x of lampLights){const l=x.entry;x.light.position.set(l.side*4.55,4.7,l.z);}
+      laneMotion.position.z+=speed*dt;if(laneMotion.position.z>168)laneMotion.position.z-=168;
+      buildingMotion.position.z+=speed*dt;if(buildingMotion.position.z>165)buildingMotion.position.z-=165;
+      lampMotion.position.z+=speed*dt;if(lampMotion.position.z>180)lampMotion.position.z-=180;
        if((spawn-=dt)<=0){spawnObject();spawn=Math.max(level==='extreme'?.53:.68,(1.22-distance/4600)/difficulty);}
       for(const o of [...crystals,...obstacles]){
         o.group.position.z+=speed*dt;o.z=o.group.position.z;
