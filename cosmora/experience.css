@@ -92,7 +92,7 @@
 #deepSpace .deep-tools.collapsed>header{margin:0;padding:0;border:0}
 @media(max-width:760px),(max-height:530px) and (pointer:coarse){
   #deepSpace .deep-tools{
-    left:8px;right:auto;top:140px;bottom:calc(106px + env(safe-area-inset-bottom));
+    left:8px;right:auto;top:140px;bottom:calc(136px + env(safe-area-inset-bottom));
     width:min(304px,calc(100vw - 16px));max-height:none;padding:11px;
     border-radius:12px
   }
