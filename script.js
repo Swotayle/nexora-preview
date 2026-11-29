@@ -1,5 +1,5 @@
-// Ad ve soyad doğrulanmış değil; düzenlemek için bu boş alanı doldur.
-const ownerName = "";
+// Ad soyad bilgisini düzenlemek için bu alanı güncelle.
+const ownerName = "Serdar Babal";
 const nav = document.querySelector(".nav");
 const menuToggle = document.querySelector(".menu-toggle");
 const nameTargets = document.querySelectorAll("[data-owner-name]");
